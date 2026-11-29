@@ -284,9 +284,7 @@ class DashboardScreen extends StatelessWidget {
                       ),
                       const Spacer(),
                       Text(
-                        st.hasPermission
-                            ? '${st.apps.length} app'
-                            : '—',
+                        st.hasPermission ? '${st.apps.length} app' : '—',
                         style: const TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 13,
@@ -312,11 +310,13 @@ class DashboardScreen extends StatelessWidget {
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 120),
                 sliver: SliverList(
-                  delegate: SliiverChildBuilderDelegate(
+                  delegate: SliverChildBuilderDelegate(
                     (context, i) {
                       final app = st.apps[i];
                       final maxUsage = st.apps.isNotEmpty
-                          ? st.apps.first.usage.inMinutes.toDouble().clamp(1, 1e9)
+                          ? st.apps.first.usage.inMinutes
+                              .toDouble()
+                              .clamp(1, 1e9)
                           : 1.0;
                       final ratio =
                           (app.usage.inMinutes / maxUsage).clamp(0.0, 1.0);
@@ -446,9 +446,4 @@ class _StatChip extends StatelessWidget {
       ],
     );
   }
-}
-
-// Avoid accidental typo of SliverChildBuilderDelegate in the list above
-class SliiverChildBuilderDelegate extends SliiverChildBuilderDelegate {
-  SliiverChildBuilderDelegate(super.builder, {super.childCount});
 }
