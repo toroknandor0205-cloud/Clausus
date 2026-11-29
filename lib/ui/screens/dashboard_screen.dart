@@ -83,7 +83,7 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ),
             ),
-            SliverToBoxAdapter(
+            SliiverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 28, 24, 0),
                 child: Container(
@@ -154,7 +154,7 @@ class DashboardScreen extends StatelessWidget {
               ),
             ),
             if (st.isInBreak)
-              SliverToBoxAdapter(
+              SliiverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                   child: Container(
