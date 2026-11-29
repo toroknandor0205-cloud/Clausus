@@ -32,7 +32,7 @@ class FocusScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Amikor eléred a küszöböket, a Clausus 20 perces szünetet indít.',
+                'Amikor eléred a küszöböket, a Clausus szünetet indít és blokkolja a nem fontos appokat az alkalmazáson belül.',
                 style: TextStyle(color: AppColors.textSecondary),
               ),
               const SizedBox(height: 32),
@@ -47,9 +47,9 @@ class FocusScreen extends StatelessWidget {
                               height: 140,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: AppColors.warning.withOpacity(0.15),
+                                color: AppColors.warning.withValues(alpha: 0.15),
                                 border: Border.all(
-                                  color: AppColors.warning.withOpacity(0.5),
+                                  color: AppColors.warning.withValues(alpha: 0.5),
                                   width: 3,
                                 ),
                               ),
@@ -88,7 +88,7 @@ class FocusScreen extends StatelessWidget {
                             const SizedBox(height: 32),
                             TextButton(
                               onPressed: () => st.forceEndBreak(),
-                              child: const Text('Szünet befejezése (teszt)'),
+                              child: const Text('Szünet befejezése'),
                             ),
                           ],
                         )
@@ -100,9 +100,9 @@ class FocusScreen extends StatelessWidget {
                               height: 140,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: AppColors.primary.withOpacity(0.12),
+                                color: AppColors.primary.withValues(alpha: 0.12),
                                 border: Border.all(
-                                  color: AppColors.primary.withOpacity(0.4),
+                                  color: AppColors.primary.withValues(alpha: 0.4),
                                   width: 3,
                                 ),
                               ),
@@ -126,6 +126,16 @@ class FocusScreen extends StatelessWidget {
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: AppColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 28),
+                            OutlinedButton.icon(
+                              onPressed: () => st.startTestBreak(1),
+                              icon: const Icon(Icons.play_arrow_rounded),
+                              label: const Text('Teszt szünet (1 perc)'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                side: const BorderSide(color: AppColors.primary),
                               ),
                             ),
                           ],
