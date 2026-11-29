@@ -17,6 +17,14 @@ class DashboardScreen extends StatelessWidget {
     return '${m}m';
   }
 
+  String _safeDate() {
+    try {
+      return DateFormat('EEEE, d MMMM', 'hu').format(DateTime.now());
+    } catch (_) {
+      return DateFormat('EEEE, d MMMM').format(DateTime.now());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final st = context.watch<ScreenTimeProvider>();
@@ -44,7 +52,7 @@ class DashboardScreen extends StatelessWidget {
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
-            SliverToBoxAdapter(
+            SliiverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                 child: Row(
@@ -61,7 +69,7 @@ class DashboardScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          DateFormat('EEEE, d MMMM', 'hu').format(DateTime.now()),
+                          _safeDate(),
                           style: const TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 13,
@@ -160,9 +168,11 @@ class DashboardScreen extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: AppColors.warning.withOpacity(0.12),
+                      color: AppColors.warning.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: AppColors.warning.withOpacity(0.4)),
+                      border: Border.all(
+                        color: AppColors.warning.withValues(alpha: 0.4),
+                      ),
                     ),
                     child: Row(
                       children: [
@@ -281,7 +291,7 @@ class DashboardScreen extends StatelessWidget {
                                     minHeight: 5,
                                     backgroundColor: AppColors.surfaceElevated,
                                     valueColor: AlwaysStoppedAnimation(
-                                      AppColors.primary.withOpacity(0.85),
+                                      AppColors.primary.withValues(alpha: 0.85),
                                     ),
                                   ),
                                 ),

@@ -13,7 +13,6 @@ class NotificationService {
 
     await _plugin.initialize(settings);
 
-    // Create high priority channel
     const channel = AndroidNotificationChannel(
       'clausus_reminders',
       'Clausus Reminders',
@@ -21,10 +20,13 @@ class NotificationService {
       importance: Importance.high,
     );
 
-    await _plugin
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(channel);
+    final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+
+    await androidPlugin?.createNotificationChannel(channel);
+
+    // Android 13+ runtime notification permission
+    await androidPlugin?.requestNotificationsPermission();
   }
 
   Future<void> show({
