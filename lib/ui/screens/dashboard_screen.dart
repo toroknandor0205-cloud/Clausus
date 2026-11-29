@@ -30,7 +30,6 @@ class DashboardScreen extends StatelessWidget {
     final remaining = limit - used;
     final isOver = used > limit;
 
-    // Keep thresholds evaluated
     WidgetsBinding.instance.addPostFrameCallback((_) {
       st.evaluateThresholds(
         settings.dailyLimit,
@@ -45,7 +44,7 @@ class DashboardScreen extends StatelessWidget {
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
-            SliverToBoxAdapter(
+            SliiverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                 child: Row(
@@ -155,7 +154,7 @@ class DashboardScreen extends StatelessWidget {
               ),
             ),
             if (st.isInBreak)
-              #SliverToBoxAdapter(
+              SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                   child: Container(
@@ -197,7 +196,7 @@ class DashboardScreen extends StatelessWidget {
                   ),
                 ),
               ),
-            SliverToBoxAdapter(
+            SliiverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 28, 24, 8),
                 child: Row(
