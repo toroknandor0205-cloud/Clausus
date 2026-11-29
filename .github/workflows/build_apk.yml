@@ -30,7 +30,16 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Analyze code
+      - name: Create placeholder mipmaps if needed
+        run: |
+          mkdir -p android/app/src/main/res/mipmap-hdpi
+          mkdir -p android/app/src/main/res/mipmap-mdpi
+          mkdir -p android/app/src/main/res/mipmap-xhdpi
+          mkdir -p android/app/src/main/res/mipmap-xxhdpi
+          mkdir -p android/app/src/main/res/mipmap-xxxhdpi
+          # Copy adaptive as fallback or leave; Flutter accepts adaptive-only on modern
+
+      - name: Analyze
         run: flutter analyze --no-fatal-infos || true
 
       - name: Build release APK
