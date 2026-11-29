@@ -46,14 +46,17 @@ class DashboardScreen extends StatelessWidget {
       );
     });
 
+    // Use local helper to avoid widget name typos
+    Widget box(Widget child) => SliverToBoxAdapter(child: child);
+
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
+            box(
+              Padding(
                 padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                 child: Row(
                   children: [
@@ -91,8 +94,8 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ),
             ),
-            SliiverToBoxAdapter(
-              child: Padding(
+            box(
+              Padding(
                 padding: const EdgeInsets.fromLTRB(24, 28, 24, 0),
                 child: Container(
                   padding: const EdgeInsets.symmetric(vertical: 32),
@@ -162,8 +165,8 @@ class DashboardScreen extends StatelessWidget {
               ),
             ),
             if (st.isInBreak)
-              SliverToBoxAdapter(
-                child: Padding(
+              box(
+                Padding(
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                   child: Container(
                     padding: const EdgeInsets.all(16),
@@ -206,8 +209,8 @@ class DashboardScreen extends StatelessWidget {
                   ),
                 ),
               ),
-            SliverToBoxAdapter(
-              child: Padding(
+            box(
+              Padding(
                 padding: const EdgeInsets.fromLTRB(24, 28, 24, 8),
                 child: Row(
                   children: [
