@@ -30,14 +30,20 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Create placeholder mipmaps if needed
+      - name: Ensure Android project files
         run: |
-          mkdir -p android/app/src/main/res/mipmap-hdpi
-          mkdir -p android/app/src/main/res/mipmap-mdpi
-          mkdir -p android/app/src/main/res/mipmap-xhdpi
-          mkdir -p android/app/src/main/res/mipmap-xxhdpi
-          mkdir -p android/app/src/main/res/mipmap-xxxhdpi
-          # Copy adaptive as fallback or leave; Flutter accepts adaptive-only on modern
+          # Create minimal mipmaps so resource merge succeeds
+          for d in hdpi mdpi xhdpi xxhdpi xxxhdpi; do
+            mkdir -p android/app/src/main/res/mipmap-$d
+          done
+          # Generate a tiny valid PNG via ImageMagick if available, else skip
+          if command -v convert >/dev/null 2>&1; then
+            convert -size 48x48 xc:'#0B0F14' android/app/src/main/res/mipmap-mdpi/ic_launcher.png
+            convert -size 72x72 xc:'#0B0F14' android/app/src/main/res/mipmap-hdpi/ic_launcher.png
+            convert -size 96x96 xc:'#0B0F14' android/app/src/main/res/mipmap-xhdpi/ic_launcher.png
+            convert -size 144x144 xc:'#0B0F14' android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+            convert -size 192x192 xc:'#0B0F14' android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          fi
 
       - name: Analyze
         run: flutter analyze --no-fatal-infos || true

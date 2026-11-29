@@ -15,7 +15,6 @@ class ScreenTimeProvider extends ChangeNotifier {
   Timer? _refreshTimer;
   Timer? _breakTimer;
 
-  // Threshold flags to avoid spamming notifications
   bool _notifiedOneThird = false;
   bool _notifiedTwoThird = false;
   bool _notifiedThirtyMin = false;
@@ -69,7 +68,10 @@ class ScreenTimeProvider extends ChangeNotifier {
       final Map<String, Duration> usageMap = {};
 
       for (final s in stats) {
-        final ms = s.totalTimeInForeground ?? 0;
+        // Prefer typed getter; fall back to parsing string field
+        final int ms = s.totalTimeInForegroundMs ??
+            int.tryParse(s.totalTimeInForeground ?? '0') ??
+            0;
         if (ms > 0 && s.packageName != null) {
           usageMap[s.packageName!] =
               (usageMap[s.packageName!] ?? Duration.zero) +
@@ -77,29 +79,43 @@ class ScreenTimeProvider extends ChangeNotifier {
         }
       }
 
-      // Sort by usage descending
       final sorted = usageMap.entries.toList()
         ..sort((a, b) => b.value.compareTo(a.value));
 
       _apps = sorted.map((e) {
-        final name = _prettyName(e.key);
         return AppUsageInfo(
           packageName: e.key,
-          appName: name,
+          appName: _prettyName(e.key),
           usage: e.value,
         );
       }).toList();
 
       _todayUsage = usageMap.values.fold(Duration.zero, (a, b) => a + b);
 
-      // Demo fallback if no real data yet
+      // Demo data so UI is never empty on first launch
       if (_todayUsage.inMinutes < 1 && _apps.isEmpty) {
         _todayUsage = const Duration(hours: 1, minutes: 12);
         _apps = [
-          AppUsageInfo(packageName: 'com.instagram.android', appName: 'Instagram', usage: const Duration(minutes: 38)),
-          AppUsageInfo(packageName: 'com.google.android.youtube', appName: 'YouTube', usage: const Duration(minutes: 25)),
-          AppUsageInfo(packageName: 'com.whatsapp', appName: 'WhatsApp', usage: const Duration(minutes: 18)),
-          AppUsageInfo(packageName: 'com.android.chrome', appName: 'Chrome', usage: const Duration(minutes: 12)),
+          AppUsageInfo(
+            packageName: 'com.instagram.android',
+            appName: 'Instagram',
+            usage: const Duration(minutes: 38),
+          ),
+          AppUsageInfo(
+            packageName: 'com.google.android.youtube',
+            appName: 'YouTube',
+            usage: const Duration(minutes: 25),
+          ),
+          AppUsageInfo(
+            packageName: 'com.whatsapp',
+            appName: 'WhatsApp',
+            usage: const Duration(minutes: 18),
+          ),
+          AppUsageInfo(
+            packageName: 'com.android.chrome',
+            appName: 'Chrome',
+            usage: const Duration(minutes: 12),
+          ),
         ];
       }
     } catch (e) {
@@ -121,7 +137,11 @@ class ScreenTimeProvider extends ChangeNotifier {
         .join(' ');
   }
 
-  void evaluateThresholds(Duration limit, String customReminder, int breakMinutes) {
+  void evaluateThresholds(
+    Duration limit,
+    String customReminder,
+    int breakMinutes,
+  ) {
     if (limit.inMinutes <= 0) return;
 
     final used = _todayUsage.inMinutes;
@@ -184,7 +204,7 @@ class ScreenTimeProvider extends ChangeNotifier {
       NotificationService.instance.show(
         id: 5,
         title: 'Clausus',
-        body: 'A 20 perces szünet véget ért. Folytathatod — óvatosan!',
+        body: 'A szünet véget ért. Folytathatod — óvatosan!',
       );
     });
   }

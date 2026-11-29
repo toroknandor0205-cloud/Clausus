@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'core/theme.dart';
 import 'providers/screen_time_provider.dart';
@@ -12,7 +11,6 @@ import 'ui/screens/home_shell.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Status bar styling
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,

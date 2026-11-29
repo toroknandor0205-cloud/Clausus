@@ -5,9 +5,9 @@ class AppColors {
   static const Color background = Color(0xFF0B0F14);
   static const Color surface = Color(0xFF141A22);
   static const Color surfaceElevated = Color(0xFF1C2430);
-  static const Color primary = Color(0xFF2DD4BF); // Teal
+  static const Color primary = Color(0xFF2DD4BF);
   static const Color primaryDark = Color(0xFF14B8A6);
-  static const Color accent = Color(0xFF38BDF8); // Sky
+  static const Color accent = Color(0xFF38BDF8);
   static const Color warning = Color(0xFFFBBF24);
   static const Color danger = Color(0xFFF87171);
   static const Color success = Color(0xFF4ADE80);
@@ -45,7 +45,7 @@ class AppTheme {
           color: AppColors.textPrimary,
         ),
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: AppColors.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(
