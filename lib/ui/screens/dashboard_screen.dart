@@ -44,7 +44,7 @@ class DashboardScreen extends StatelessWidget {
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
-            SliiverToBoxAdapter(
+            SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                 child: Row(
@@ -83,7 +83,7 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ),
             ),
-            SliiverToBoxAdapter(
+            SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 28, 24, 0),
                 child: Container(
@@ -154,7 +154,7 @@ class DashboardScreen extends StatelessWidget {
               ),
             ),
             if (st.isInBreak)
-              SliiverToBoxAdapter(
+              SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
                   child: Container(
@@ -196,7 +196,7 @@ class DashboardScreen extends StatelessWidget {
                   ),
                 ),
               ),
-            SliiverToBoxAdapter(
+            SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 28, 24, 8),
                 child: Row(
