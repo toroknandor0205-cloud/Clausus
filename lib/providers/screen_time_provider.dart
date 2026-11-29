@@ -12,6 +12,7 @@ class ScreenTimeProvider extends ChangeNotifier {
   bool _isLoading = true;
   bool _isInBreak = false;
   DateTime? _breakEndsAt;
+  String? _error;
   Timer? _refreshTimer;
   Timer? _breakTimer;
 
@@ -20,17 +21,31 @@ class ScreenTimeProvider extends ChangeNotifier {
   bool _notifiedThirtyMin = false;
   bool _notifiedLimit = false;
 
+  // Packages that inflate totals and are not user apps
+  static const _ignoredPrefixes = [
+    'com.android.systemui',
+    'com.android.launcher',
+    'com.google.android.apps.nexuslauncher',
+    'com.sec.android.app.launcher',
+    'com.miui.home',
+    'com.huawei.android.launcher',
+    'com.oppo.launcher',
+    'com.android.settings',
+    'android',
+  ];
+
   Duration get todayUsage => _todayUsage;
   List<AppUsageInfo> get apps => _apps;
   bool get hasPermission => _hasPermission;
   bool get isLoading => _isLoading;
   bool get isInBreak => _isInBreak;
   DateTime? get breakEndsAt => _breakEndsAt;
+  String? get error => _error;
 
   Future<void> init() async {
     await checkPermission();
     await refresh();
-    _refreshTimer = Timer.periodic(const Duration(minutes: 2), (_) => refresh());
+    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) => refresh());
   }
 
   Future<void> checkPermission() async {
@@ -45,17 +60,36 @@ class ScreenTimeProvider extends ChangeNotifier {
   Future<void> requestPermission() async {
     try {
       await UsageStats.grantUsagePermission();
-      await Future.delayed(const Duration(seconds: 1));
-      await checkPermission();
-      if (_hasPermission) await refresh();
+      // User returns from settings – poll a few times
+      for (var i = 0; i < 8; i++) {
+        await Future.delayed(const Duration(seconds: 1));
+        await checkPermission();
+        if (_hasPermission) {
+          await refresh();
+          return;
+        }
+      }
     } catch (e) {
       debugPrint('Permission error: $e');
+      _error = e.toString();
+      notifyListeners();
     }
   }
 
+  bool _isIgnored(String package) {
+    for (final p in _ignoredPrefixes) {
+      if (package == p || package.startsWith('$p.')) return true;
+    }
+    return false;
+  }
+
   Future<void> refresh() async {
+    await checkPermission();
     if (!_hasPermission) {
       _isLoading = false;
+      _apps = [];
+      _todayUsage = Duration.zero;
+      _error = null;
       notifyListeners();
       return;
     }
@@ -64,62 +98,61 @@ class ScreenTimeProvider extends ChangeNotifier {
       final now = DateTime.now();
       final start = DateTime(now.year, now.month, now.day);
 
-      final stats = await UsageStats.queryUsageStats(start, now);
+      // Prefer aggregated map API when available
+      Map<String, UsageInfo> aggregated = {};
+      try {
+        aggregated = await UsageStats.queryAndAggregateUsageStats(start, now);
+      } catch (_) {
+        aggregated = {};
+      }
+
       final Map<String, Duration> usageMap = {};
 
-      for (final s in stats) {
-        // Prefer typed getter; fall back to parsing string field
-        final int ms = s.totalTimeInForegroundMs ??
-            int.tryParse(s.totalTimeInForeground ?? '0') ??
-            0;
-        if (ms > 0 && s.packageName != null) {
-          usageMap[s.packageName!] =
-              (usageMap[s.packageName!] ?? Duration.zero) +
-                  Duration(milliseconds: ms);
+      if (aggregated.isNotEmpty) {
+        aggregated.forEach((pkg, info) {
+          if (_isIgnored(pkg)) return;
+          final ms = info.totalTimeInForegroundMs ??
+              int.tryParse(info.totalTimeInForeground ?? '0') ??
+              0;
+          if (ms > 0) {
+            usageMap[pkg] = Duration(milliseconds: ms);
+          }
+        });
+      } else {
+        final stats = await UsageStats.queryUsageStats(start, now);
+        for (final s in stats) {
+          final pkg = s.packageName;
+          if (pkg == null || _isIgnored(pkg)) continue;
+          final ms = s.totalTimeInForegroundMs ??
+              int.tryParse(s.totalTimeInForeground ?? '0') ??
+              0;
+          if (ms > 0) {
+            usageMap[pkg] =
+                (usageMap[pkg] ?? Duration.zero) + Duration(milliseconds: ms);
+          }
         }
       }
 
       final sorted = usageMap.entries.toList()
         ..sort((a, b) => b.value.compareTo(a.value));
 
-      _apps = sorted.map((e) {
-        return AppUsageInfo(
-          packageName: e.key,
-          appName: _prettyName(e.key),
-          usage: e.value,
-        );
-      }).toList();
+      _apps = sorted
+          .map(
+            (e) => AppUsageInfo(
+              packageName: e.key,
+              appName: _prettyName(e.key),
+              usage: e.value,
+            ),
+          )
+          .toList();
 
       _todayUsage = usageMap.values.fold(Duration.zero, (a, b) => a + b);
+      _error = null;
 
-      // Demo data so UI is never empty on first launch
-      if (_todayUsage.inMinutes < 1 && _apps.isEmpty) {
-        _todayUsage = const Duration(hours: 1, minutes: 12);
-        _apps = [
-          AppUsageInfo(
-            packageName: 'com.instagram.android',
-            appName: 'Instagram',
-            usage: const Duration(minutes: 38),
-          ),
-          AppUsageInfo(
-            packageName: 'com.google.android.youtube',
-            appName: 'YouTube',
-            usage: const Duration(minutes: 25),
-          ),
-          AppUsageInfo(
-            packageName: 'com.whatsapp',
-            appName: 'WhatsApp',
-            usage: const Duration(minutes: 18),
-          ),
-          AppUsageInfo(
-            packageName: 'com.android.chrome',
-            appName: 'Chrome',
-            usage: const Duration(minutes: 12),
-          ),
-        ];
-      }
+      // No fake data when permission is granted – show zeros honestly
     } catch (e) {
       debugPrint('Usage refresh error: $e');
+      _error = e.toString();
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -129,11 +162,15 @@ class ScreenTimeProvider extends ChangeNotifier {
   String _prettyName(String package) {
     final parts = package.split('.');
     if (parts.isEmpty) return package;
-    return parts.last
+    var name = parts.last;
+    if (name == 'android' && parts.length > 1) name = parts[parts.length - 2];
+    return name
         .replaceAllMapped(RegExp(r'([A-Z])'), (m) => ' ${m[1]}')
+        .replaceAll('_', ' ')
         .trim()
         .split(' ')
-        .map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}')
+        .where((w) => w.isNotEmpty)
+        .map((w) => '${w[0].toUpperCase()}${w.substring(1)}')
         .join(' ');
   }
 
@@ -142,13 +179,13 @@ class ScreenTimeProvider extends ChangeNotifier {
     String customReminder,
     int breakMinutes,
   ) {
-    if (limit.inMinutes <= 0) return;
+    if (limit.inMinutes <= 0 || !_hasPermission) return;
 
     final used = _todayUsage.inMinutes;
     final limitMin = limit.inMinutes;
     final oneThird = (limitMin / 3).round();
     final twoThird = (limitMin * 2 / 3).round();
-    final thirtyBefore = limitMin - 30;
+    final thirtyBefore = (limitMin - 30).clamp(0, limitMin);
 
     if (!_notifiedOneThird && used >= oneThird && used < twoThird) {
       _notifiedOneThird = true;
@@ -215,6 +252,9 @@ class ScreenTimeProvider extends ChangeNotifier {
     _breakEndsAt = null;
     notifyListeners();
   }
+
+  /// Manual test: start a short break
+  void startTestBreak([int minutes = 1]) => _startBreak(minutes);
 
   @override
   void dispose() {

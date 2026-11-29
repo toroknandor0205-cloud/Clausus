@@ -31,7 +31,6 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    // Evaluate thresholds after first frame
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final st = context.read<ScreenTimeProvider>();
       final settings = context.read<SettingsProvider>();
@@ -45,15 +44,94 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
+    final st = context.watch<ScreenTimeProvider>();
+    final settings = context.watch<SettingsProvider>();
+    final locked = st.isInBreak || st.todayUsage > settings.dailyLimit;
+
     return Scaffold(
       extendBody: true,
-      body: IndexedStack(
-        index: _index,
-        children: _pages,
+      body: Stack(
+        children: [
+          IndexedStack(
+            index: _index,
+            children: _pages,
+          ),
+          // Soft lock overlay when break / limit exceeded
+          if (locked && _index != 3 && _index != 4)
+            _LockOverlay(
+              isBreak: st.isInBreak,
+              endsAt: st.breakEndsAt,
+              onOpenFocus: () => setState(() => _index = 3),
+            ),
+        ],
       ),
       bottomNavigationBar: _FloatingDock(
         currentIndex: _index,
         onTap: (i) => setState(() => _index = i),
+      ),
+    );
+  }
+}
+
+class _LockOverlay extends StatelessWidget {
+  final bool isBreak;
+  final DateTime? endsAt;
+  final VoidCallback onOpenFocus;
+
+  const _LockOverlay({
+    required this.isBreak,
+    required this.endsAt,
+    required this.onOpenFocus,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.82),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(28, 40, 28, 120),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  isBreak ? Icons.self_improvement_rounded : Icons.timer_off_rounded,
+                  size: 72,
+                  color: isBreak ? AppColors.warning : AppColors.danger,
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  isBreak ? 'Fókusz szünet' : 'Napi limit elérve',
+                  style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  isBreak
+                      ? (endsAt != null
+                          ? 'Visszajöhetsz: ${endsAt!.hour.toString().padLeft(2, '0')}:${endsAt!.minute.toString().padLeft(2, '0')}'
+                          : '20 perces szünet')
+                      : 'A fontos appok továbbra is elérhetők.\nA többi alkalmazás blokkolva van.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 15,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 28),
+                ElevatedButton(
+                  onPressed: onOpenFocus,
+                  child: const Text('Focus képernyő'),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -72,55 +150,42 @@ class _FloatingDock extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 14),
         child: Container(
-          height: 68,
+          height: 64,
           decoration: BoxDecoration(
-            color: AppColors.dockBg,
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: AppColors.border.withOpacity(0.6)),
+            color: const Color(0xE6111824),
+            borderRadius: BorderRadius.circular(32),
+            border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.45),
-                blurRadius: 24,
+                color: Colors.black.withValues(alpha: 0.4),
+                blurRadius: 20,
                 offset: const Offset(0, 8),
               ),
             ],
           ),
+          clipBehavior: Clip.antiAlias,
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              _DockItem(
-                icon: Icons.home_rounded,
-                label: 'Home',
-                selected: currentIndex == 0,
-                onTap: () => onTap(0),
-              ),
-              _DockItem(
-                icon: Icons.apps_rounded,
-                label: 'Apps',
-                selected: currentIndex == 1,
-                onTap: () => onTap(1),
-              ),
-              _DockItem(
-                icon: Icons.bar_chart_rounded,
-                label: 'Stats',
-                selected: currentIndex == 2,
-                onTap: () => onTap(2),
-              ),
-              _DockItem(
-                icon: Icons.self_improvement_rounded,
-                label: 'Focus',
-                selected: currentIndex == 3,
-                onTap: () => onTap(3),
-              ),
-              _DockItem(
-                icon: Icons.settings_rounded,
-                label: 'Settings',
-                selected: currentIndex == 4,
-                onTap: () => onTap(4),
-              ),
-            ],
+            children: List.generate(5, (i) {
+              const icons = [
+                Icons.home_rounded,
+                Icons.apps_rounded,
+                Icons.bar_chart_rounded,
+                Icons.self_improvement_rounded,
+                Icons.settings_rounded,
+              ];
+              const labels = ['Home', 'Apps', 'Stats', 'Focus', 'Settings'];
+              final selected = currentIndex == i;
+              return Expanded(
+                child: _DockItem(
+                  icon: icons[i],
+                  label: labels[i],
+                  selected: selected,
+                  onTap: () => onTap(i),
+                ),
+              );
+            }),
           ),
         ),
       ),
@@ -143,36 +208,41 @@ class _DockItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return InkWell(
       onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primary.withOpacity(0.18) : Colors.transparent,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 24,
+      borderRadius: BorderRadius.circular(24),
+      splashColor: AppColors.primary.withValues(alpha: 0.12),
+      highlightColor: Colors.transparent,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            icon,
+            size: 24,
+            color: selected ? AppColors.primary : AppColors.textMuted,
+          ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               color: selected ? AppColors.primary : AppColors.textMuted,
             ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color: selected ? AppColors.primary : AppColors.textMuted,
-              ),
+          ),
+          const SizedBox(height: 2),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            width: selected ? 14 : 0,
+            height: 3,
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.circular(2),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
