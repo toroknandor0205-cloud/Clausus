@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
 
     steps:
       - name: Checkout repository
@@ -30,19 +30,32 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Ensure Android project files
+      - name: Ensure complete Android platform
         run: |
-          # Create minimal mipmaps so resource merge succeeds
+          # If gradle wrapper jar is missing, regenerate android folder structure
+          if [ ! -f android/gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "Regenerating Android platform files..."
+            flutter create . --platforms=android --project-name clausus --org com.clausus
+            # Restore our custom files that flutter create may overwrite
+            git checkout HEAD -- android/app/src/main/AndroidManifest.xml || true
+            git checkout HEAD -- android/app/build.gradle || true
+            git checkout HEAD -- android/settings.gradle || true
+          fi
+
+          # Ensure mipmap dirs exist
           for d in hdpi mdpi xhdpi xxhdpi xxxhdpi; do
             mkdir -p android/app/src/main/res/mipmap-$d
           done
-          # Generate a tiny valid PNG via ImageMagick if available, else skip
+
+          # Generate simple launcher icons with ImageMagick (available on ubuntu-latest)
           if command -v convert >/dev/null 2>&1; then
-            convert -size 48x48 xc:'#0B0F14' android/app/src/main/res/mipmap-mdpi/ic_launcher.png
-            convert -size 72x72 xc:'#0B0F14' android/app/src/main/res/mipmap-hdpi/ic_launcher.png
-            convert -size 96x96 xc:'#0B0F14' android/app/src/main/res/mipmap-xhdpi/ic_launcher.png
-            convert -size 144x144 xc:'#0B0F14' android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
-            convert -size 192x192 xc:'#0B0F14' android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+            for size_dir in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
+              dir=$(echo $size_dir | cut -d: -f1)
+              size=$(echo $size_dir | cut -d: -f2)
+              convert -size ${size}x${size} xc:'#0B0F14' \
+                -fill '#2DD4BF' -draw "circle $((size/2)),$((size/2)) $((size/2)),$((size/5))" \
+                android/app/src/main/res/mipmap-$dir/ic_launcher.png
+            done
           fi
 
       - name: Analyze
@@ -51,9 +64,13 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release --split-per-abi
 
+      - name: List output
+        run: ls -lah build/app/outputs/flutter-apk/ || true
+
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
           name: clausus-apk
           path: build/app/outputs/flutter-apk/*.apk
           retention-days: 14
+          if-no-files-found: error

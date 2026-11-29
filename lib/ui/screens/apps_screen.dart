@@ -69,7 +69,7 @@ class AppsScreen extends StatelessWidget {
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
                               color: isImportant
-                                  ? AppColors.primary.withOpacity(0.4)
+                                  ? AppColors.primary.withValues(alpha: 0.4)
                                   : AppColors.border,
                             ),
                           ),
@@ -104,7 +104,8 @@ class AppsScreen extends StatelessWidget {
                             ),
                             trailing: Switch.adaptive(
                               value: isImportant,
-                              activeColor: AppColors.primary,
+                              activeTrackColor: AppColors.primary.withValues(alpha: 0.5),
+                              activeThumbColor: AppColors.primary,
                               onChanged: isPlayStore
                                   ? null
                                   : (v) => settings.toggleImportant(
