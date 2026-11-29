@@ -2,50 +2,47 @@
 
 **Modern Screen Time & Digital Wellbeing App**
 
-Clausus helps you take control of your screen time with a beautiful, professional interface inspired by premium fitness apps like Strava, featuring a floating iOS-style dock navigation.
+Clausus helps you take control of your screen time with a beautiful, professional interface inspired by premium fitness apps like Strava, featuring a floating iOS-style dock navigation (no solid background bar).
 
 ## Features
 
-- **Daily Screen Time Limit** (default 3 hours, fully customizable)
-- **Smart Reminders** at 1/3, 2/3 of limit and 30 minutes before expiry: *"Csinálj valami hasznosat!"*
-- **Temporary Focus Lock**: After reminder thresholds, 20-minute mindful break (apps except important ones conceptually restricted)
-- **Post-limit Reminder**: Customizable message (e.g. "Menj ki az udvarra!")
-- **Important Apps**: Always accessible (except Play Store after limit)
-- **Beautiful Dashboard** with circular progress, stats cards
-- **App Usage Tracking** (Android Usage Access)
-- **Local Notifications** for all thresholds
-- **Modern UI**: Dark theme, floating bottom dock, clean cards, smooth animations
+- **Daily Screen Time Limit** (default 3 hours, fully customizable 30min–12h)
+- **Smart Reminders** at **1/3**, **2/3** of the limit and **30 minutes before** expiry with the message: *"Csinálj valami hasznosat!"*
+- **Temporary Focus Lock / Break**: After each threshold a **20-minute** mindful break starts (configurable). During the break the Focus screen shows the countdown.
+- **Post-limit Reminder**: Fully customizable (default: *"Menj ki az udvarra!"*)
+- **Important Apps**: Mark apps that should remain accessible. Play Store is never treated as important after limit.
+- **Real Usage Tracking** via Android UsageStats (permission required)
+- **Beautiful Dashboard** with large circular progress, remaining time, activity list
+- **Stats** with weekly bar chart (demo + real today)
+- **Modern UI**: Deep navy / teal palette, floating bottom dock, clean cards, smooth animations, Hungarian localization for key strings
 
-## Tech Stack
+## How to get the APK
 
-- Flutter (latest stable)
-- Provider for state management
-- usage_stats for real usage data
-- flutter_local_notifications
-- shared_preferences
+1. Open the repository: https://github.com/toroknandor0205-cloud/Clausus
+2. Go to the **Actions** tab
+3. Select the **Build APK** workflow
+4. Click **Run workflow** → **Run workflow**
+5. When the job finishes, download the **clausus-apk** artifact
 
-## How to Build APK
+(The workflow also runs automatically on every push to `main`.)
 
-1. Go to the **Actions** tab in this repository
-2. Select **Build APK** workflow
-3. Click **Run workflow**
-4. Download the artifact `clausus-apk` after the job finishes
+## Permissions
 
-Or just push to `main` — it builds automatically.
+After installing the APK:
 
-## Permissions Required (Android)
+1. Open Clausus
+2. Tap **Engedély** / go to Settings
+3. Grant **Usage Access** (Settings → Apps → Special app access → Usage access → Clausus)
+4. Allow notifications when asked
 
-- **Usage Access** (PACKAGE_USAGE_STATS) — enable in Settings > Apps > Special app access > Usage access
-- Notifications
-- (Optional for advanced blocking) Accessibility Service
+## Technical notes
 
-## Logo
+- Full hard blocking of other apps requires an Accessibility Service (Android restriction). The current version implements the full reminder + focus-break logic and tracks usage accurately. The Focus mode and notifications guide the user strongly.
+- Demo usage data appears if no real stats are available yet so the UI is never empty.
 
-A clean, modern logo representing focus and time control (C monogram + subtle clock/shield motif in deep navy & teal).
+## Stack
 
-## Author
-
-Built with care for a premium experience.
+Flutter · Provider · usage_stats · flutter_local_notifications · fl_chart · google_fonts · percent_indicator
 
 ---
 
