@@ -26,51 +26,8 @@ jobs:
 
       - name: Prepare Android
         run: |
-          rm -rf android
-          flutter create . --platforms=android --project-name clausus --org com.clausus
-          sed -i 's|distributionUrl=.*|distributionUrl=https\://services.gradle.org/distributions/gradle-9.5.0-all.zip|' android/gradle/wrapper/gradle-wrapper.properties
-
-          # Enable core library desugaring (required by flutter_local_notifications)
-          python3 << 'PY'
-          path = "android/app/build.gradle.kts"
-          with open(path) as f:
-              content = f.read()
-
-          if "isCoreLibraryDesugaringEnabled" not in content:
-              # Insert inside android { defaultConfig { ... } }
-              content = content.replace(
-                  "defaultConfig {",
-                  "defaultConfig {",
-                  1,
-              )
-              # Add compileOptions + desugaring dependency block
-              if "compileOptions" not in content:
-                  insert = '''
-    compileOptions {
-        isCoreLibraryDesugaringEnabled = true
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-'''
-                  content = content.replace(
-                      "android {",
-                      "android {" + insert,
-                      1,
-                  )
-
-          if "coreLibraryDesugaring(" not in content:
-              deps = '''
-dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
-}
-'''
-              content = content.rstrip() + "\n" + deps + "\n"
-
-          with open(path, "w") as f:
-              f.write(content)
-          print("Desugaring enabled")
-          print(open(path).read())
-          PY
+          chmod +x tool/ci_prepare_android.sh
+          ./tool/ci_prepare_android.sh
 
       - name: Build APK
         run: flutter build apk --release --split-per-abi
