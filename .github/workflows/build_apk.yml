@@ -30,32 +30,51 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Ensure complete Android platform
+      - name: Clean regenerate Android platform
         run: |
-          # If gradle wrapper jar is missing, regenerate android folder structure
-          if [ ! -f android/gradle/wrapper/gradle-wrapper.jar ]; then
-            echo "Regenerating Android platform files..."
-            flutter create . --platforms=android --project-name clausus --org com.clausus
-            # Restore our custom files that flutter create may overwrite
-            git checkout HEAD -- android/app/src/main/AndroidManifest.xml || true
-            git checkout HEAD -- android/app/build.gradle || true
-            git checkout HEAD -- android/settings.gradle || true
-          fi
+          # Remove old conflicting Android files so Flutter can create a clean structure
+          rm -rf android
+          flutter create . --platforms=android --project-name clausus --org com.clausus
 
-          # Ensure mipmap dirs exist
-          for d in hdpi mdpi xhdpi xxhdpi xxxhdpi; do
-            mkdir -p android/app/src/main/res/mipmap-$d
-          done
+          # Force modern Gradle
+          cat > android/gradle/wrapper/gradle-wrapper.properties << 'EOF'
+          distributionBase=GRADLE_USER_HOME
+          distributionPath=wrapper/dists
+          zipStoreBase=GRADLE_USER_HOME
+          zipStorePath=wrapper/dists
+          distributionUrl=https\://services.gradle.org/distributions/gradle-9.3.1-all.zip
+          EOF
 
-          # Generate simple launcher icons with ImageMagick (available on ubuntu-latest)
-          if command -v convert >/dev/null 2>&1; then
-            for size_dir in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
-              dir=$(echo $size_dir | cut -d: -f1)
-              size=$(echo $size_dir | cut -d: -f2)
-              convert -size ${size}x${size} xc:'#0B0F14' \
-                -fill '#2DD4BF' -draw "circle $((size/2)),$((size/2)) $((size/2)),$((size/5))" \
-                android/app/src/main/res/mipmap-$dir/ic_launcher.png
-            done
+          # Patch AndroidManifest for usage stats + notifications
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          if ! grep -q PACKAGE_USAGE_STATS "$MANIFEST"; then
+            # Insert permissions before <application
+            python3 - << 'PY'
+          import re
+          path = "android/app/src/main/AndroidManifest.xml"
+          with open(path) as f:
+              content = f.read()
+          perms = '''
+      <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+      <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+      <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+      <uses-permission android:name="android.permission.VIBRATE" />
+      <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
+  '''
+          # Add tools namespace if missing
+          if 'xmlns:tools' not in content:
+              content = content.replace(
+                  'xmlns:android="http://schemas.android.com/apk/res/android"',
+                  'xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:tools="http://schemas.android.com/tools"',
+                  1,
+              )
+          content = re.sub(r'(<application\b)', perms + r'\1', content, count=1)
+          # Set label
+          content = re.sub(r'android:label="[^"]*"', 'android:label="Clausus"', content, count=1)
+          with open(path, 'w') as f:
+              f.write(content)
+          print("Manifest patched")
+          PY
           fi
 
       - name: Analyze
@@ -65,7 +84,7 @@ jobs:
         run: flutter build apk --release --split-per-abi
 
       - name: List output
-        run: ls -lah build/app/outputs/flutter-apk/ || true
+        run: ls -lah build/app/outputs/flutter-apk/
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
