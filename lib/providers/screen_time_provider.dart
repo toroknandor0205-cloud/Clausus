@@ -14,6 +14,7 @@ class ScreenTimeProvider extends ChangeNotifier {
   bool _isInBreak = false;
   DateTime? _breakEndsAt;
   String? _error;
+  String _dataSource = '';
   Timer? _refreshTimer;
   Timer? _breakTimer;
 
@@ -22,7 +23,6 @@ class ScreenTimeProvider extends ChangeNotifier {
   bool _notifiedThirtyMin = false;
   bool _notifiedLimit = false;
 
-  /// Known friendly names (package → display name)
   static const Map<String, String> _knownNames = {
     'com.zhiliaoapp.musically': 'TikTok',
     'com.ss.android.ugc.trill': 'TikTok',
@@ -51,6 +51,7 @@ class ScreenTimeProvider extends ChangeNotifier {
     'com.amazon.mShop.android.shopping': 'Amazon',
     'com.brave.browser': 'Brave',
     'org.mozilla.firefox': 'Firefox',
+    'com.clausus.clausus': 'Clausus',
   };
 
   static const _ignoredPrefixes = [
@@ -69,8 +70,17 @@ class ScreenTimeProvider extends ChangeNotifier {
     'com.android.inputmethod',
     'com.samsung.android.app.cocktailbarservice',
     'com.samsung.android.honeyboard',
+    'com.android.providers',
+    'com.google.android.apps.nexuslauncher',
+    'com.android.phone',
+    'com.android.server.telecom',
     'android',
   ];
+
+  // Android UsageEvents.Event constants
+  static const int _fg = 1; // MOVE_TO_FOREGROUND / ACTIVITY_RESUMED
+  static const int _bg = 2; // MOVE_TO_BACKGROUND / ACTIVITY_PAUSED
+  static const int _activityStopped = 23;
 
   Duration get todayUsage => _todayUsage;
   List<AppUsageInfo> get apps => _apps;
@@ -79,11 +89,12 @@ class ScreenTimeProvider extends ChangeNotifier {
   bool get isInBreak => _isInBreak;
   DateTime? get breakEndsAt => _breakEndsAt;
   String? get error => _error;
+  String get dataSource => _dataSource;
 
   Future<void> init() async {
     await checkPermission();
     await refresh();
-    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) => refresh());
+    _refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) => refresh());
   }
 
   Future<void> checkPermission() async {
@@ -98,7 +109,7 @@ class ScreenTimeProvider extends ChangeNotifier {
   Future<void> requestPermission() async {
     try {
       await UsageStats.grantUsagePermission();
-      for (var i = 0; i < 8; i++) {
+      for (var i = 0; i < 10; i++) {
         await Future.delayed(const Duration(seconds: 1));
         await checkPermission();
         if (_hasPermission) {
@@ -120,7 +131,6 @@ class ScreenTimeProvider extends ChangeNotifier {
     return false;
   }
 
-  /// Currently installed launchable packages + their display names
   Future<Map<String, String>> _installedAppNames() async {
     final Map<String, String> map = {};
     try {
@@ -141,12 +151,123 @@ class ScreenTimeProvider extends ChangeNotifier {
     return map;
   }
 
+  /// Exact-ish foreground time from raw events (recommended for "today").
+  Future<Map<String, int>> _usageFromEvents(
+    DateTime start,
+    DateTime end,
+    Set<String> allowedPackages,
+  ) async {
+    final Map<String, int> msByPkg = {};
+    // Slight slack past "now" so future-dated buckets on some phones still match
+    final queryEnd = end.add(const Duration(hours: 12));
+
+    List<EventUsageInfo> events;
+    try {
+      events = await UsageStats.queryEvents(start, queryEnd);
+    } catch (e) {
+      debugPrint('queryEvents failed: $e');
+      return msByPkg;
+    }
+
+    // Sort by timestamp ascending
+    final parsed = <({String pkg, int type, int ts})>[];
+    for (final e in events) {
+      final pkg = e.packageName;
+      if (pkg == null || pkg.isEmpty) continue;
+      if (_isIgnored(pkg)) continue;
+      if (allowedPackages.isNotEmpty && !allowedPackages.contains(pkg)) continue;
+
+      final type = e.eventTypeValue ?? int.tryParse(e.eventType ?? '');
+      final ts = int.tryParse(e.timeStamp ?? '') ?? 0;
+      if (type == null || ts <= 0) continue;
+      // Drop events stamped far after "now" (clock skew noise)
+      if (ts > end.millisecondsSinceEpoch + 5000) continue;
+      if (ts < start.millisecondsSinceEpoch) continue;
+
+      if (type == _fg || type == _bg || type == _activityStopped) {
+        parsed.add((pkg: pkg, type: type, ts: ts));
+      }
+    }
+    parsed.sort((a, b) => a.ts.compareTo(b.ts));
+
+    final Map<String, int?> openSince = {};
+    final endMs = end.millisecondsSinceEpoch;
+    final startMs = start.millisecondsSinceEpoch;
+
+    for (final e in parsed) {
+      if (e.type == _fg) {
+        // Close previous open session for this pkg if any (activity switch)
+        final prev = openSince[e.pkg];
+        if (prev != null) {
+          final from = prev < startMs ? startMs : prev;
+          final to = e.ts > endMs ? endMs : e.ts;
+          if (to > from) {
+            msByPkg[e.pkg] = (msByPkg[e.pkg] ?? 0) + (to - from);
+          }
+        }
+        openSince[e.pkg] = e.ts;
+      } else {
+        // background / stopped
+        final prev = openSince[e.pkg];
+        if (prev != null) {
+          final from = prev < startMs ? startMs : prev;
+          final to = e.ts > endMs ? endMs : e.ts;
+          if (to > from) {
+            msByPkg[e.pkg] = (msByPkg[e.pkg] ?? 0) + (to - from);
+          }
+          openSince[e.pkg] = null;
+        }
+      }
+    }
+
+    // Still open at "end" → count until now
+    openSince.forEach((pkg, since) {
+      if (since == null) return;
+      final from = since < startMs ? startMs : since;
+      if (endMs > from) {
+        msByPkg[pkg] = (msByPkg[pkg] ?? 0) + (endMs - from);
+      }
+    });
+
+    return msByPkg;
+  }
+
+  /// Fallback: aggregated UsageStats (can overspill bucket boundaries).
+  Future<Map<String, int>> _usageFromAggregate(
+    DateTime start,
+    DateTime end,
+    Set<String> allowedPackages,
+  ) async {
+    final Map<String, int> msByPkg = {};
+    try {
+      final aggregated =
+          await UsageStats.queryAndAggregateUsageStats(start, end);
+      aggregated.forEach((pkg, info) {
+        if (_isIgnored(pkg)) return;
+        if (allowedPackages.isNotEmpty && !allowedPackages.contains(pkg)) {
+          return;
+        }
+        final last = info.lastTimeUsedDate;
+        if (last != null && last.isBefore(start)) return;
+
+        final ms = info.totalTimeInForegroundMs ??
+            int.tryParse(info.totalTimeInForeground ?? '0') ??
+            0;
+        if (ms > 0) msByPkg[pkg] = ms;
+      });
+    } catch (e) {
+      debugPrint('aggregate failed: $e');
+    }
+    return msByPkg;
+  }
+
   Future<void> refresh() async {
     await checkPermission();
     if (!_hasPermission) {
       _isLoading = false;
       _apps = [];
       _todayUsage = Duration.zero;
+      _dataSource = '';
       _error = null;
       notifyListeners();
       return;
@@ -155,76 +276,55 @@ class ScreenTimeProvider extends ChangeNotifier {
     try {
       final now = DateTime.now();
       final startOfDay = DateTime(now.year, now.month, now.day);
+      final maxDayMs = now.difference(startOfDay).inMilliseconds;
 
-      // 1) Only packages that are ACTUALLY installed right now
       final installed = await _installedAppNames();
+      final allowed = installed.keys.toSet();
 
-      // 2) Usage stats for today
-      Map<String, UsageInfo> aggregated = {};
-      try {
-        aggregated =
-            await UsageStats.queryAndAggregateUsageStats(startOfDay, now);
-      } catch (_) {
-        aggregated = {};
-      }
+      // Primary: event-based (accurate for "today")
+      var msByPkg = await _usageFromEvents(startOfDay, now, allowed);
+      var source = 'events';
 
-      final Map<String, Duration> usageMap = {};
-      final Map<String, DateTime?> lastUsedMap = {};
-
-      void consider(String pkg, UsageInfo info) {
-        if (_isIgnored(pkg)) return;
-        // Skip if not currently installed → kills Musical.ly ghosts etc.
-        if (installed.isNotEmpty && !installed.containsKey(pkg)) return;
-
-        final ms = info.totalTimeInForegroundMs ??
-            int.tryParse(info.totalTimeInForeground ?? '0') ??
-            0;
-        if (ms <= 0) return;
-
-        // Prefer entries that were used today
-        final last = info.lastTimeUsedDate;
-        if (last != null && last.isBefore(startOfDay)) {
-          // Old residual stats without today's use — skip
-          return;
-        }
-
-        usageMap[pkg] = Duration(milliseconds: ms);
-        lastUsedMap[pkg] = last;
-      }
-
-      if (aggregated.isNotEmpty) {
-        aggregated.forEach(consider);
-      } else {
-        final stats = await UsageStats.queryUsageStats(startOfDay, now);
-        for (final s in stats) {
-          final pkg = s.packageName;
-          if (pkg == null) continue;
-          consider(pkg, s);
+      // If events are empty/sparse, merge aggregate as fallback
+      final eventsTotal =
+          msByPkg.values.fold<int>(0, (a, b) => a + b);
+      if (eventsTotal < 30 * 1000) {
+        final agg = await _usageFromAggregate(startOfDay, now, allowed);
+        if (agg.isNotEmpty) {
+          // Prefer aggregate when events clearly incomplete
+          final aggTotal = agg.values.fold<int>(0, (a, b) => a + b);
+          if (aggTotal > eventsTotal) {
+            msByPkg = agg;
+            source = 'aggregate';
+          }
         }
       }
 
-      // Minimum threshold: ignore < 5 seconds noise
-      usageMap.removeWhere((_, d) => d.inSeconds < 5);
+      // Cap each app and total to wall-clock since midnight
+      msByPkg.updateAll((_, ms) => ms.clamp(0, maxDayMs));
+      msByPkg.removeWhere((_, ms) => ms < 3000); // < 3s noise
 
-      final sorted = usageMap.entries.toList()
+      final sorted = msByPkg.entries.toList()
         ..sort((a, b) => b.value.compareTo(a.value));
 
       _apps = sorted.map((e) {
         final pkg = e.key;
-        final display = _knownNames[pkg] ??
-            installed[pkg] ??
-            _prettyName(pkg);
+        final display =
+            _knownNames[pkg] ?? installed[pkg] ?? _prettyName(pkg);
         return AppUsageInfo(
           packageName: pkg,
           appName: display,
-          usage: e.value,
+          usage: Duration(milliseconds: e.value),
         );
       }).toList();
 
-      _todayUsage = usageMap.values.fold(Duration.zero, (a, b) => a + b);
+      var totalMs = msByPkg.values.fold<int>(0, (a, b) => a + b);
+      totalMs = totalMs.clamp(0, maxDayMs);
+      _todayUsage = Duration(milliseconds: totalMs);
+      _dataSource = source;
       _error = null;
-    } catch (e) {
-      debugPrint('Usage refresh error: $e');
+    } catch (e, st) {
+      debugPrint('Usage refresh error: $e\n$st');
       _error = e.toString();
     } finally {
       _isLoading = false;
