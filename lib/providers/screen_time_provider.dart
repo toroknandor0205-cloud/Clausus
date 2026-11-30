@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:installed_apps/installed_apps.dart';
 import 'package:usage_stats/usage_stats.dart';
 
 import '../models/app_usage.dart';
@@ -21,7 +22,37 @@ class ScreenTimeProvider extends ChangeNotifier {
   bool _notifiedThirtyMin = false;
   bool _notifiedLimit = false;
 
-  // Packages that inflate totals and are not user apps
+  /// Known friendly names (package → display name)
+  static const Map<String, String> _knownNames = {
+    'com.zhiliaoapp.musically': 'TikTok',
+    'com.ss.android.ugc.trill': 'TikTok',
+    'com.instagram.android': 'Instagram',
+    'com.facebook.katana': 'Facebook',
+    'com.facebook.orca': 'Messenger',
+    'com.whatsapp': 'WhatsApp',
+    'com.whatsapp.w4b': 'WhatsApp Business',
+    'com.google.android.youtube': 'YouTube',
+    'com.google.android.apps.youtube.music': 'YouTube Music',
+    'com.snapchat.android': 'Snapchat',
+    'com.twitter.android': 'X (Twitter)',
+    'com.reddit.frontpage': 'Reddit',
+    'com.discord': 'Discord',
+    'com.spotify.music': 'Spotify',
+    'com.netflix.mediaclient': 'Netflix',
+    'com.android.chrome': 'Chrome',
+    'com.android.vending': 'Play Store',
+    'com.google.android.gm': 'Gmail',
+    'com.google.android.apps.maps': 'Google Maps',
+    'com.google.android.googlequicksearchbox': 'Google',
+    'org.telegram.messenger': 'Telegram',
+    'com.viber.voip': 'Viber',
+    'com.linkedin.android': 'LinkedIn',
+    'com.pinterest': 'Pinterest',
+    'com.amazon.mShop.android.shopping': 'Amazon',
+    'com.brave.browser': 'Brave',
+    'org.mozilla.firefox': 'Firefox',
+  };
+
   static const _ignoredPrefixes = [
     'com.android.systemui',
     'com.android.launcher',
@@ -31,6 +62,13 @@ class ScreenTimeProvider extends ChangeNotifier {
     'com.huawei.android.launcher',
     'com.oppo.launcher',
     'com.android.settings',
+    'com.google.android.packageinstaller',
+    'com.google.android.permissioncontroller',
+    'com.android.permissioncontroller',
+    'com.google.android.inputmethod',
+    'com.android.inputmethod',
+    'com.samsung.android.app.cocktailbarservice',
+    'com.samsung.android.honeyboard',
     'android',
   ];
 
@@ -60,7 +98,6 @@ class ScreenTimeProvider extends ChangeNotifier {
   Future<void> requestPermission() async {
     try {
       await UsageStats.grantUsagePermission();
-      // User returns from settings – poll a few times
       for (var i = 0; i < 8; i++) {
         await Future.delayed(const Duration(seconds: 1));
         await checkPermission();
@@ -83,6 +120,27 @@ class ScreenTimeProvider extends ChangeNotifier {
     return false;
   }
 
+  /// Currently installed launchable packages + their display names
+  Future<Map<String, String>> _installedAppNames() async {
+    final Map<String, String> map = {};
+    try {
+      final list = await InstalledApps.getInstalledApps(
+        excludeSystemApps: false,
+        excludeNonLaunchableApps: true,
+        withIcon: false,
+      );
+      for (final app in list) {
+        final pkg = app.packageName;
+        if (pkg == null || pkg.isEmpty) continue;
+        final name = (app.name ?? '').trim();
+        map[pkg] = name.isNotEmpty ? name : pkg;
+      }
+    } catch (e) {
+      debugPrint('Installed apps query failed: $e');
+    }
+    return map;
+  }
+
   Future<void> refresh() async {
     await checkPermission();
     if (!_hasPermission) {
@@ -96,60 +154,75 @@ class ScreenTimeProvider extends ChangeNotifier {
 
     try {
       final now = DateTime.now();
-      final start = DateTime(now.year, now.month, now.day);
+      final startOfDay = DateTime(now.year, now.month, now.day);
 
-      // Prefer aggregated map API when available
+      // 1) Only packages that are ACTUALLY installed right now
+      final installed = await _installedAppNames();
+
+      // 2) Usage stats for today
       Map<String, UsageInfo> aggregated = {};
       try {
-        aggregated = await UsageStats.queryAndAggregateUsageStats(start, now);
+        aggregated =
+            await UsageStats.queryAndAggregateUsageStats(startOfDay, now);
       } catch (_) {
         aggregated = {};
       }
 
       final Map<String, Duration> usageMap = {};
+      final Map<String, DateTime?> lastUsedMap = {};
+
+      void consider(String pkg, UsageInfo info) {
+        if (_isIgnored(pkg)) return;
+        // Skip if not currently installed → kills Musical.ly ghosts etc.
+        if (installed.isNotEmpty && !installed.containsKey(pkg)) return;
+
+        final ms = info.totalTimeInForegroundMs ??
+            int.tryParse(info.totalTimeInForeground ?? '0') ??
+            0;
+        if (ms <= 0) return;
+
+        // Prefer entries that were used today
+        final last = info.lastTimeUsedDate;
+        if (last != null && last.isBefore(startOfDay)) {
+          // Old residual stats without today's use — skip
+          return;
+        }
+
+        usageMap[pkg] = Duration(milliseconds: ms);
+        lastUsedMap[pkg] = last;
+      }
 
       if (aggregated.isNotEmpty) {
-        aggregated.forEach((pkg, info) {
-          if (_isIgnored(pkg)) return;
-          final ms = info.totalTimeInForegroundMs ??
-              int.tryParse(info.totalTimeInForeground ?? '0') ??
-              0;
-          if (ms > 0) {
-            usageMap[pkg] = Duration(milliseconds: ms);
-          }
-        });
+        aggregated.forEach(consider);
       } else {
-        final stats = await UsageStats.queryUsageStats(start, now);
+        final stats = await UsageStats.queryUsageStats(startOfDay, now);
         for (final s in stats) {
           final pkg = s.packageName;
-          if (pkg == null || _isIgnored(pkg)) continue;
-          final ms = s.totalTimeInForegroundMs ??
-              int.tryParse(s.totalTimeInForeground ?? '0') ??
-              0;
-          if (ms > 0) {
-            usageMap[pkg] =
-                (usageMap[pkg] ?? Duration.zero) + Duration(milliseconds: ms);
-          }
+          if (pkg == null) continue;
+          consider(pkg, s);
         }
       }
+
+      // Minimum threshold: ignore < 5 seconds noise
+      usageMap.removeWhere((_, d) => d.inSeconds < 5);
 
       final sorted = usageMap.entries.toList()
         ..sort((a, b) => b.value.compareTo(a.value));
 
-      _apps = sorted
-          .map(
-            (e) => AppUsageInfo(
-              packageName: e.key,
-              appName: _prettyName(e.key),
-              usage: e.value,
-            ),
-          )
-          .toList();
+      _apps = sorted.map((e) {
+        final pkg = e.key;
+        final display = _knownNames[pkg] ??
+            installed[pkg] ??
+            _prettyName(pkg);
+        return AppUsageInfo(
+          packageName: pkg,
+          appName: display,
+          usage: e.value,
+        );
+      }).toList();
 
       _todayUsage = usageMap.values.fold(Duration.zero, (a, b) => a + b);
       _error = null;
-
-      // No fake data when permission is granted – show zeros honestly
     } catch (e) {
       debugPrint('Usage refresh error: $e');
       _error = e.toString();
@@ -253,7 +326,6 @@ class ScreenTimeProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Manual test: start a short break
   void startTestBreak([int minutes = 1]) => _startBreak(minutes);
 
   @override
